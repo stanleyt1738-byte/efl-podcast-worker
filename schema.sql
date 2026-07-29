@@ -39,3 +39,10 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   muted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS season_plan (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  content TEXT DEFAULT '',
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+INSERT OR IGNORE INTO season_plan (id, content) VALUES (1, '');
