@@ -1591,13 +1591,13 @@ ${planStyles()}
     <div class="doc-status" id="docStatus"></div>
   </div>
   <div class="doc-toolbar">
-    <button onclick="fmt('bold')" title="Bold"><b>B</b></button>
-    <button onclick="fmt('italic')" title="Italic"><i>I</i></button>
-    <button onclick="fmt('underline')" title="Underline"><u>U</u></button>
-    <button onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
-    <button onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
-    <button onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
-    <button onclick="capitaliseSelection()" title="Capitalise / un-capitalise selection">Aa</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('bold')" title="Bold"><b>B</b></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('italic')" title="Italic"><i>I</i></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('underline')" title="Underline"><u>U</u></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
+    <button onmousedown="event.preventDefault()" onclick="capitaliseSelection()" title="Capitalise / un-capitalise selection">Aa</button>
     <div class="divider"></div>
     <select onchange="setFontSize(this.value)" title="Text size">
       <option value="">Size</option>
@@ -1606,9 +1606,9 @@ ${planStyles()}
       <option value="5">Large</option>
       <option value="7">Huge</option>
     </select>
-    <button onclick="toggleHighlight()" id="highlightBtn" title="Highlight">&#9998;</button>
+    <button onmousedown="event.preventDefault()" onclick="toggleHighlight()" id="highlightBtn" title="Highlight">&#9998;</button>
     <div class="divider"></div>
-    <button onclick="insertDivider()" title="Insert yellow line">&#8213;</button>
+    <button onmousedown="event.preventDefault()" onclick="insertDivider()" title="Insert yellow line">&#8213;</button>
   </div>
   <div class="doc-paper">
     <div id="docBody" contenteditable="true"></div>
