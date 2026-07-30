@@ -1597,7 +1597,7 @@ ${planStyles()}
     <button onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
     <button onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
     <button onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
-    <button onclick="capitaliseSelection()" title="Capitalise selection (UPPERCASE)">Aa</button>
+    <button onclick="capitaliseSelection()" title="Capitalise / un-capitalise selection">Aa</button>
     <div class="divider"></div>
     <select onchange="setFontSize(this.value)" title="Text size">
       <option value="">Size</option>
@@ -1649,7 +1649,9 @@ function insertDivider(){
 function capitaliseSelection(){
   var sel = window.getSelection();
   if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
-  document.execCommand('insertText', false, sel.toString().toUpperCase());
+  var text = sel.toString();
+  var isAllCaps = text === text.toUpperCase() && text !== text.toLowerCase();
+  document.execCommand('insertText', false, isAllCaps ? text.toLowerCase() : text.toUpperCase());
   document.getElementById('docBody').focus();
   queueSave();
 }
