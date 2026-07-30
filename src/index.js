@@ -1558,16 +1558,25 @@ ${planStyles()}
 .page{max-width:820px}
 .doc-topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .doc-status{font-size:12px;color:#999;font-weight:600;flex:1;text-align:right}
-.doc-toolbar{display:flex;gap:4px;background:#fff;border:1px solid #e8e8e8;border-radius:8px 8px 0 0;padding:8px 10px;position:sticky;top:0;z-index:10}
+.doc-toolbar{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid #e8e8e8;border-radius:8px 8px 0 0;padding:8px 10px;position:sticky;top:0;z-index:10;flex-wrap:wrap}
 .doc-toolbar button{border:none;background:#f4f5f2;color:#333;width:32px;height:32px;border-radius:5px;font-weight:800;font-size:13px;cursor:pointer}
 .doc-toolbar button:hover{background:#e8ebe4}
+.doc-toolbar button.active{background:#C9A84C;color:#fff}
+.doc-toolbar select{border:none;background:#f4f5f2;color:#333;height:32px;border-radius:5px;font-weight:700;font-size:12px;cursor:pointer;padding:0 6px}
+.doc-toolbar select:hover{background:#e8ebe4}
+.doc-toolbar .divider{width:1px;height:22px;background:#e8e8e8;margin:0 4px}
 .doc-paper{background:#fff;border:1px solid #e8e8e8;border-top:none;border-radius:0 0 10px 10px;box-shadow:0 4px 20px rgba(0,0,0,0.04)}
 #docBody{min-height:520px;padding:24px 28px 32px;outline:none;font-size:15px;line-height:1.7;color:#222}
-#docBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;border-bottom:2px solid #C9A84C;padding-bottom:6px;margin:22px 0 10px}
+#docBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;margin:22px 0 10px}
 #docBody h2:first-child{margin-top:0}
 #docBody ul{padding-left:22px;margin-bottom:6px}
 #docBody li{margin-bottom:5px}
 #docBody p{margin-bottom:8px}
+#docBody hr.doc-divider{border:none;border-top:3px solid #C9A84C;margin:22px 0}
+#docBody font[size="2"]{font-size:12px}
+#docBody font[size="3"]{font-size:15px}
+#docBody font[size="5"]{font-size:19px}
+#docBody font[size="7"]{font-size:26px}
 </style>
 </head>
 <body>
@@ -1584,9 +1593,21 @@ ${planStyles()}
   <div class="doc-toolbar">
     <button onclick="fmt('bold')" title="Bold"><b>B</b></button>
     <button onclick="fmt('italic')" title="Italic"><i>I</i></button>
+    <button onclick="fmt('underline')" title="Underline"><u>U</u></button>
     <button onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
     <button onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
     <button onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
+    <div class="divider"></div>
+    <select onchange="setFontSize(this.value)" title="Text size">
+      <option value="">Size</option>
+      <option value="2">Small</option>
+      <option value="3">Normal</option>
+      <option value="5">Large</option>
+      <option value="7">Huge</option>
+    </select>
+    <button onclick="toggleHighlight()" id="highlightBtn" title="Highlight">&#9998;</button>
+    <div class="divider"></div>
+    <button onclick="insertDivider()" title="Insert yellow line">&#8213;</button>
   </div>
   <div class="doc-paper">
     <div id="docBody" contenteditable="true"></div>
@@ -1601,6 +1622,27 @@ var saveTimer = null;
 function fmt(cmd, val){
   document.execCommand(cmd, false, val || null);
   document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function setFontSize(size){
+  if (!size) return;
+  document.execCommand('fontSize', false, size);
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function toggleHighlight(){
+  var on = document.getElementById('highlightBtn').classList.toggle('active');
+  document.execCommand('hiliteColor', false, on ? '#FFF176' : 'transparent');
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function insertDivider(){
+  document.execCommand('insertHTML', false, '<hr class="doc-divider">');
+  document.getElementById('docBody').focus();
+  queueSave();
 }
 
 function setStatus(text){ document.getElementById('docStatus').textContent = text; }
