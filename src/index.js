@@ -1476,6 +1476,11 @@ function deletePlan(){
 document.getElementById('titleInput').addEventListener('input', queueSave);
 document.getElementById('dateInput').addEventListener('change', queueSave);
 document.getElementById('docBody').addEventListener('input', queueSave);
+document.getElementById('docBody').addEventListener('paste', function(e){
+  e.preventDefault();
+  var text = (e.clipboardData || window.clipboardData).getData('text/plain');
+  document.execCommand('insertText', false, text);
+});
 loadPlan();
 </script>
 </body>
@@ -1702,6 +1707,11 @@ function savePlan(){
 }
 
 document.getElementById('docBody').addEventListener('input', queueSave);
+document.getElementById('docBody').addEventListener('paste', function(e){
+  e.preventDefault();
+  var text = (e.clipboardData || window.clipboardData).getData('text/plain');
+  document.execCommand('insertText', false, text);
+});
 loadPlan();
 </script>
 </body>
