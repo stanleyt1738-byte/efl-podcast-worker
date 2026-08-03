@@ -1359,17 +1359,26 @@ ${planStyles()}
 .doc-meta-row{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .doc-meta-row input[type=date]{padding:8px 10px;border-radius:6px;border:1px solid #ddd;font-family:inherit;font-size:13px}
 .doc-meta-row label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;color:#888}
-.doc-toolbar{display:flex;gap:4px;background:#fff;border:1px solid #e8e8e8;border-radius:8px 8px 0 0;padding:8px 10px;position:sticky;top:0;z-index:10}
+.doc-toolbar{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid #e8e8e8;border-radius:8px 8px 0 0;padding:8px 10px;position:sticky;top:0;z-index:10;flex-wrap:wrap}
 .doc-toolbar button{border:none;background:#f4f5f2;color:#333;width:32px;height:32px;border-radius:5px;font-weight:800;font-size:13px;cursor:pointer}
 .doc-toolbar button:hover{background:#e8ebe4}
+.doc-toolbar button.active{background:#C9A84C;color:#fff}
+.doc-toolbar select{border:none;background:#f4f5f2;color:#333;height:32px;border-radius:5px;font-weight:700;font-size:12px;cursor:pointer;padding:0 6px}
+.doc-toolbar select:hover{background:#e8ebe4}
+.doc-toolbar .divider{width:1px;height:22px;background:#e8e8e8;margin:0 4px}
 .doc-paper{background:#fff;border:1px solid #e8e8e8;border-top:none;border-radius:0 0 10px 10px;box-shadow:0 4px 20px rgba(0,0,0,0.04)}
 #titleInput{width:100%;border:none;outline:none;font-family:inherit;font-size:28px;font-weight:900;color:#111;padding:24px 28px 0;background:transparent}
 #docBody{min-height:420px;padding:14px 28px 32px;outline:none;font-size:15px;line-height:1.7;color:#222}
-#docBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;border-bottom:2px solid #C9A84C;padding-bottom:6px;margin:22px 0 10px}
+#docBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;margin:22px 0 10px}
 #docBody h2:first-child{margin-top:0}
 #docBody ul{padding-left:22px;margin-bottom:6px}
 #docBody li{margin-bottom:5px}
 #docBody p{margin-bottom:8px}
+#docBody hr.doc-divider{border:none;border-top:3px solid #C9A84C;margin:22px 0}
+#docBody font[size="2"]{font-size:12px}
+#docBody font[size="3"]{font-size:15px}
+#docBody font[size="5"]{font-size:19px}
+#docBody font[size="7"]{font-size:26px}
 .copied-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1B3A28;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s}
 .copied-toast.show{opacity:1}
 </style>
@@ -1395,11 +1404,25 @@ ${planStyles()}
     <input type="date" id="dateInput">
   </div>
   <div class="doc-toolbar">
-    <button onclick="fmt('bold')" title="Bold"><b>B</b></button>
-    <button onclick="fmt('italic')" title="Italic"><i>I</i></button>
-    <button onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
-    <button onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
-    <button onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('bold')" title="Bold"><b>B</b></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('italic')" title="Italic"><i>I</i></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('underline')" title="Underline"><u>U</u></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
+    <button onmousedown="event.preventDefault()" onclick="capitaliseSelection()" title="Capitalise / un-capitalise selection">Aa</button>
+    <button onmousedown="event.preventDefault()" onclick="titleCaseSelection()" title="Title Case / un-capitalise selection">Tt</button>
+    <div class="divider"></div>
+    <select onchange="setFontSize(this.value)" title="Text size">
+      <option value="">Size</option>
+      <option value="2">Small</option>
+      <option value="3">Normal</option>
+      <option value="5">Large</option>
+      <option value="7">Huge</option>
+    </select>
+    <button onmousedown="event.preventDefault()" onclick="toggleHighlight()" id="highlightBtn" title="Highlight">&#9998;</button>
+    <div class="divider"></div>
+    <button onmousedown="event.preventDefault()" onclick="insertDivider()" title="Insert yellow line">&#8213;</button>
   </div>
   <div class="doc-paper">
     <input id="titleInput" type="text" placeholder="Untitled Show Plan">
@@ -1417,6 +1440,87 @@ var saveTimer = null;
 function fmt(cmd, val){
   document.execCommand(cmd, false, val || null);
   document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function setFontSize(size){
+  if (!size) return;
+  document.execCommand('fontSize', false, size);
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function toggleHighlight(){
+  var on = document.getElementById('highlightBtn').classList.toggle('active');
+  document.execCommand('hiliteColor', false, on ? '#FFF176' : 'transparent');
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function insertDivider(){
+  document.execCommand('insertHTML', false, '<hr class="doc-divider">');
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function replaceInSelection(range, transform){
+  var root = range.commonAncestorContainer;
+  if (root.nodeType === 3) {
+    var seg = root.data.slice(range.startOffset, range.endOffset);
+    root.data = root.data.slice(0, range.startOffset) + transform(seg) + root.data.slice(range.endOffset);
+  } else {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!range.intersectsNode(node)) continue;
+      var start = (node === range.startContainer) ? range.startOffset : 0;
+      var end = (node === range.endContainer) ? range.endOffset : node.data.length;
+      if (start >= end) continue;
+      var segment = node.data.slice(start, end);
+      node.data = node.data.slice(0, start) + transform(segment) + node.data.slice(end);
+    }
+  }
+}
+
+function capitaliseSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isAllCaps = fullText === fullText.toUpperCase() && fullText !== fullText.toLowerCase();
+  replaceInSelection(range, function(seg){ return isAllCaps ? seg.toLowerCase() : seg.toUpperCase(); });
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function toTitleCase(str){
+  var out = '';
+  var newWord = true;
+  for (var i = 0; i < str.length; i++) {
+    var ch = str[i];
+    var isLetter = ch.toLowerCase() !== ch.toUpperCase();
+    if (isLetter) {
+      out += newWord ? ch.toUpperCase() : ch.toLowerCase();
+      newWord = false;
+    } else {
+      out += ch;
+      newWord = true;
+    }
+  }
+  return out;
+}
+
+function titleCaseSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isTitleCase = fullText === toTitleCase(fullText);
+  replaceInSelection(range, function(seg){ return isTitleCase ? seg.toLowerCase() : toTitleCase(seg); });
+  document.getElementById('docBody').focus();
+  queueSave();
 }
 
 function setStatus(text){ document.getElementById('docStatus').textContent = text; }
