@@ -1649,9 +1649,29 @@ function insertDivider(){
 function capitaliseSelection(){
   var sel = window.getSelection();
   if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
-  var text = sel.toString();
-  var isAllCaps = text === text.toUpperCase() && text !== text.toLowerCase();
-  document.execCommand('insertText', false, isAllCaps ? text.toLowerCase() : text.toUpperCase());
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isAllCaps = fullText === fullText.toUpperCase() && fullText !== fullText.toLowerCase();
+
+  var root = range.commonAncestorContainer;
+  if (root.nodeType === 3) {
+    var seg = root.data.slice(range.startOffset, range.endOffset);
+    var rep = isAllCaps ? seg.toLowerCase() : seg.toUpperCase();
+    root.data = root.data.slice(0, range.startOffset) + rep + root.data.slice(range.endOffset);
+  } else {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!range.intersectsNode(node)) continue;
+      var start = (node === range.startContainer) ? range.startOffset : 0;
+      var end = (node === range.endContainer) ? range.endOffset : node.data.length;
+      if (start >= end) continue;
+      var segment = node.data.slice(start, end);
+      var replacement = isAllCaps ? segment.toLowerCase() : segment.toUpperCase();
+      node.data = node.data.slice(0, start) + replacement + node.data.slice(end);
+    }
+  }
   document.getElementById('docBody').focus();
   queueSave();
 }
