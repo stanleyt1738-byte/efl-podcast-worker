@@ -1603,6 +1603,7 @@ ${planStyles()}
     <button onmousedown="event.preventDefault()" onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
     <button onmousedown="event.preventDefault()" onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
     <button onmousedown="event.preventDefault()" onclick="capitaliseSelection()" title="Capitalise / un-capitalise selection">Aa</button>
+    <button onmousedown="event.preventDefault()" onclick="titleCaseSelection()" title="Title Case / un-capitalise selection">Tt</button>
     <div class="divider"></div>
     <select onchange="setFontSize(this.value)" title="Text size">
       <option value="">Size</option>
@@ -1651,19 +1652,11 @@ function insertDivider(){
   queueSave();
 }
 
-function capitaliseSelection(){
-  var sel = window.getSelection();
-  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
-  var range = sel.getRangeAt(0);
-  var fullText = range.cloneContents().textContent;
-  if (!fullText) { document.getElementById('docBody').focus(); return; }
-  var isAllCaps = fullText === fullText.toUpperCase() && fullText !== fullText.toLowerCase();
-
+function replaceInSelection(range, transform){
   var root = range.commonAncestorContainer;
   if (root.nodeType === 3) {
     var seg = root.data.slice(range.startOffset, range.endOffset);
-    var rep = isAllCaps ? seg.toLowerCase() : seg.toUpperCase();
-    root.data = root.data.slice(0, range.startOffset) + rep + root.data.slice(range.endOffset);
+    root.data = root.data.slice(0, range.startOffset) + transform(seg) + root.data.slice(range.endOffset);
   } else {
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var node;
@@ -1673,10 +1666,48 @@ function capitaliseSelection(){
       var end = (node === range.endContainer) ? range.endOffset : node.data.length;
       if (start >= end) continue;
       var segment = node.data.slice(start, end);
-      var replacement = isAllCaps ? segment.toLowerCase() : segment.toUpperCase();
-      node.data = node.data.slice(0, start) + replacement + node.data.slice(end);
+      node.data = node.data.slice(0, start) + transform(segment) + node.data.slice(end);
     }
   }
+}
+
+function capitaliseSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isAllCaps = fullText === fullText.toUpperCase() && fullText !== fullText.toLowerCase();
+  replaceInSelection(range, function(seg){ return isAllCaps ? seg.toLowerCase() : seg.toUpperCase(); });
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function toTitleCase(str){
+  var out = '';
+  var newWord = true;
+  for (var i = 0; i < str.length; i++) {
+    var ch = str[i];
+    var isLetter = ch.toLowerCase() !== ch.toUpperCase();
+    if (isLetter) {
+      out += newWord ? ch.toUpperCase() : ch.toLowerCase();
+      newWord = false;
+    } else {
+      out += ch;
+      newWord = true;
+    }
+  }
+  return out;
+}
+
+function titleCaseSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isTitleCase = fullText === toTitleCase(fullText);
+  replaceInSelection(range, function(seg){ return isTitleCase ? seg.toLowerCase() : toTitleCase(seg); });
   document.getElementById('docBody').focus();
   queueSave();
 }
