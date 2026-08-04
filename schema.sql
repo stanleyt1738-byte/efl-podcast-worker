@@ -46,3 +46,10 @@ CREATE TABLE IF NOT EXISTS season_plan (
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 INSERT OR IGNORE INTO season_plan (id, content) VALUES (1, '');
+
+CREATE TABLE IF NOT EXISTS game_ideas (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  content TEXT DEFAULT '',
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+INSERT OR IGNORE INTO game_ideas (id, content) VALUES (1, '');

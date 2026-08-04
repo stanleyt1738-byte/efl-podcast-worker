@@ -94,11 +94,27 @@ export default {
       return json({ ok: true, updated_at: row ? row.updated_at : null });
     }
 
+    if (p === "/api/game-ideas" && request.method === "GET") {
+      const row = await env.DB.prepare("SELECT content, updated_at FROM game_ideas WHERE id=1").first();
+      return json(row || { content: "", updated_at: null });
+    }
+
+    if (p === "/api/game-ideas" && request.method === "PUT") {
+      const b = await request.json();
+      await env.DB.prepare(
+        `INSERT INTO game_ideas (id, content, updated_at) VALUES (1, ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at`
+      ).bind(b.content || "").run();
+      const row = await env.DB.prepare("SELECT updated_at FROM game_ideas WHERE id=1").first();
+      return json({ ok: true, updated_at: row ? row.updated_at : null });
+    }
+
     if (p === "/clips") return ok(clipsPage());
     if (p === "/clubs") return ok(clubsPage());
     if (p === "/transfers") return ok(transfersPage());
     if (p === "/plan") return ok(planListPage());
     if (p === "/season-plan") return ok(seasonPlanPage());
+    if (p === "/game-ideas") return ok(gameIdeasPage());
     const planExportMatch = p.match(/^\/plan\/(\d+)\/export$/);
     if (planExportMatch) return ok(planExportPage(planExportMatch[1]));
     const planPageMatch = p.match(/^\/plan\/(\d+)$/);
@@ -494,7 +510,7 @@ const TRANSFERS = [
 ];
 
 function transfersPage() {
-  const NAV = `<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link active">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a></nav>`;
+  const NAV = `<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link active">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>`;
 
   const clubColour = (name) => {
     const match = Object.values(CLUBS).find(c => c.n === name || c.a === name);
@@ -731,7 +747,7 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
   <div class="hdr-icon">🎬</div>
   <div class="hdr-text"><h1>Clip Tracker</h1><div class="sub">Every short across X, YouTube, Instagram &amp; TikTok — see what actually performs</div></div>
 </div>
-<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link active">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a></nav>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link active">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>
 
 <div class="page">
 
@@ -1176,7 +1192,7 @@ function clubsPage() {
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Inter',sans-serif;background:#f0f2ef;color:#111}.hdr{background:linear-gradient(135deg,#0d2218 0%,#1B3A28 100%);border-bottom:4px solid #C9A84C;padding:20px 32px;display:flex;align-items:center;gap:20px;animation:fadeDown .4s ease}.hdr-icon{font-size:36px;color:#C9A84C;line-height:1;flex-shrink:0}.hdr-text h1{font-size:26px;font-weight:900;color:#C9A84C;text-transform:uppercase;letter-spacing:1.5px}.hdr-text .sub{font-size:14px;color:rgba(255,255,255,0.6);margin-top:2px;font-weight:500}.tab-nav{background:#fff;border-bottom:2px solid #e8e8e8;display:flex;padding:0 32px;overflow-x:auto}.tab-link{display:inline-block;padding:13px 20px;font-size:13px;font-weight:700;color:#666;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px;text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap;transition:color .2s,border-bottom-color .25s}.tab-link:hover{color:#1B3A28;border-bottom-color:rgba(201,168,76,0.5)}.tab-link.active{color:#1B3A28;border-bottom-color:#C9A84C}.page{max-width:900px;margin:0 auto;padding:0 24px 60px}.cl-section{margin-top:28px}.cl-div-hdr{color:#fff;font-size:18px;font-weight:900;text-transform:uppercase;letter-spacing:2px;padding:14px 24px}.cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;padding:16px 0}.cl-card{background:#fff;border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;text-decoration:none;color:#111;border:1px solid #e8e8e8;transition:transform .2s cubic-bezier(.2,.8,.3,1.1),box-shadow .2s,border-color .2s}.cl-card:hover{transform:translateY(-3px);box-shadow:0 8px 24px rgba(27,58,40,0.12);border-color:#1B3A28}.cl-badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:28px;border-radius:4px;font-size:10px;font-weight:900;letter-spacing:0.5px;text-transform:uppercase}.cl-name{font-size:14px;font-weight:800;color:#111;line-height:1.3}.cl-city{font-size:12px;color:#888}footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px solid #1B3A28;margin:0 32px}@keyframes fadeDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}</style></head><body>
 <div class="hdr"><div class="hdr-icon">▲</div><div class="hdr-text"><h1>The Pyramid</h1><div class="sub">Club Guide · EFL &amp; Non-League</div></div></div>
-<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link active">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a></nav>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link active">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>
 <div class="page">${sections}</div>
 <footer>The Pyramid · Club Guide · Championship to National League South</footer>
 </body></html>`;
@@ -1194,7 +1210,7 @@ function clubPage(slug) {
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Inter',sans-serif;background:#f0f2ef;color:#111}.hdr{background:linear-gradient(135deg,#0d2218 0%,#1B3A28 100%);border-bottom:4px solid #C9A84C;padding:20px 32px;display:flex;align-items:center;gap:20px;animation:fadeDown .4s ease}.hdr-icon{font-size:36px;color:#C9A84C;line-height:1;flex-shrink:0}.hdr-text h1{font-size:26px;font-weight:900;color:#C9A84C;text-transform:uppercase;letter-spacing:1.5px}.hdr-text .sub{font-size:14px;color:rgba(255,255,255,0.6);margin-top:2px;font-weight:500}.tab-nav{background:#fff;border-bottom:2px solid #e8e8e8;display:flex;padding:0 32px;overflow-x:auto}.tab-link{display:inline-block;padding:13px 20px;font-size:13px;font-weight:700;color:#666;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px;text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap;transition:color .2s,border-bottom-color .25s}.tab-link:hover{color:#1B3A28;border-bottom-color:rgba(201,168,76,0.5)}.tab-link.active{color:#1B3A28;border-bottom-color:#C9A84C}.page{max-width:900px;margin:0 auto;padding:0 24px 60px}.club-hero{padding:32px;display:flex;align-items:center;gap:24px}.club-badge-lg{width:72px;height:72px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;background:rgba(255,255,255,0.15);letter-spacing:1px;flex-shrink:0}.club-hero h2{font-size:32px;font-weight:900;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,0.3)}.club-nick{font-size:16px;color:rgba(255,255,255,0.8);margin-top:4px}.club-div-chip{display:inline-block;background:rgba(255,255,255,0.2);color:#fff;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1px;padding:4px 12px;border-radius:3px;margin-top:8px}.back-link{display:inline-flex;align-items:center;gap:6px;color:#1B3A28;text-decoration:none;font-size:13px;font-weight:700;padding:16px 0 4px;transition:color .2s}.back-link:hover{color:#C9A84C;text-decoration:underline}.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 0 0}@media(max-width:600px){.cards{grid-template-columns:1fr}}.card{background:#fff;border-radius:8px;padding:20px 22px;border:1px solid #e8e8e8;transition:box-shadow .2s}.card:hover{box-shadow:0 4px 16px rgba(27,58,40,0.08)}.card-full{grid-column:1/-1}.card h3{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;color:#1B3A28;border-bottom:2px solid #C9A84C;padding-bottom:7px;margin-bottom:12px}.card p,.card li{font-size:15px;color:#333;line-height:1.7}.card ul{padding-left:18px}.card li{margin-bottom:4px}.stat-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f0f0f0;font-size:14px}.stat-row:last-child{border-bottom:none}.stat-label{color:#888;font-weight:600}.stat-value{color:#111;font-weight:700;text-align:right;max-width:60%}footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px solid #1B3A28;margin:0 32px}@keyframes fadeDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}</style></head><body>
 <div class="hdr"><div class="hdr-icon">▲</div><div class="hdr-text"><h1>The Pyramid</h1><div class="sub">Club Guide · ${club.n}</div></div></div>
-<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link active">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a></nav>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link active">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>
 <div class="club-hero" style="background:${club.c}"><div class="club-badge-lg" style="${dk}">${club.a}</div>
 <div><h2>${club.n}</h2><div class="club-nick">${club.nick||''}</div><div class="club-div-chip">${club.div}</div></div></div>
 <div class="page"><a href="/clubs" class="back-link">← Back to Club Guide</a>
@@ -1269,7 +1285,7 @@ ${planStyles()}
   <div class="hdr-icon">📝</div>
   <div class="hdr-text"><h1>Show Plans</h1><div class="sub">Editable planning docs for each episode — share the link with anyone who needs it</div></div>
 </div>
-<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link active">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a></nav>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link active">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>
 
 <div class="page">
   <div class="toolbar"><button class="btn-primary" onclick="newPlan()">+ New Show Plan</button></div>
@@ -1388,7 +1404,7 @@ ${planStyles()}
   <div class="hdr-icon">📝</div>
   <div class="hdr-text"><h1>Show Plan</h1><div class="sub">Autosaves as you type — use Copy Export Link to send a clean read-only version to others</div></div>
 </div>
-<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link active">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a></nav>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link active">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>
 
 <div class="page">
   <div class="doc-topbar">
@@ -1759,7 +1775,7 @@ ${planStyles()}
   <div class="hdr-icon">🗓️</div>
   <div class="hdr-text"><h1>Season Plan</h1><div class="sub">One permanent doc for the whole season — autosaves as you type</div></div>
 </div>
-<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link active">🗓️ Season Plan</a></nav>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link active">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link">🎮 Game Ideas</a></nav>
 
 <div class="page">
   <div class="doc-topbar">
@@ -1985,6 +2001,271 @@ loadPlan();
 </html>`;
 }
 
+function gameIdeasPage() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Ideas — EFL Pod</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+${planStyles()}
+.page{max-width:820px}
+.doc-topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.doc-status{font-size:12px;color:#999;font-weight:600;flex:1;text-align:right}
+.doc-toolbar{display:flex;align-items:center;gap:4px;background:#fff;border:1px solid #e8e8e8;border-radius:8px 8px 0 0;padding:8px 10px;position:sticky;top:0;z-index:10;flex-wrap:wrap}
+.doc-toolbar button{border:none;background:#f4f5f2;color:#333;width:32px;height:32px;border-radius:5px;font-weight:800;font-size:13px;cursor:pointer}
+.doc-toolbar button:hover{background:#e8ebe4}
+.doc-toolbar button.active{background:#C9A84C;color:#fff}
+.doc-toolbar select{border:none;background:#f4f5f2;color:#333;height:32px;border-radius:5px;font-weight:700;font-size:12px;cursor:pointer;padding:0 6px}
+.doc-toolbar select:hover{background:#e8ebe4}
+.doc-toolbar .divider{width:1px;height:22px;background:#e8e8e8;margin:0 4px}
+.doc-paper{background:#fff;border:1px solid #e8e8e8;border-top:none;border-radius:0 0 10px 10px;box-shadow:0 4px 20px rgba(0,0,0,0.04)}
+#docBody{min-height:520px;padding:24px 28px 32px;outline:none;font-size:15px;line-height:1.7;color:#222}
+#docBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;margin:22px 0 10px}
+#docBody h2:first-child{margin-top:0}
+#docBody ul{padding-left:22px;margin-bottom:6px}
+#docBody li{margin-bottom:5px}
+#docBody p{margin-bottom:8px}
+#docBody hr.doc-divider{border:none;border-top:3px solid #C9A84C;margin:22px 0}
+#docBody font[size="2"]{font-size:12px}
+#docBody font[size="3"]{font-size:15px}
+#docBody font[size="5"]{font-size:19px}
+#docBody font[size="7"]{font-size:26px}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="hdr-icon">🎮</div>
+  <div class="hdr-text"><h1>Game Ideas</h1><div class="sub">One permanent doc for game ideas — autosaves as you type</div></div>
+</div>
+<nav class="tab-nav"><a href="/" class="tab-link">📋 Weekly Doc</a><a href="/clubs" class="tab-link">🏟️ Club Guide</a><a href="/transfers" class="tab-link">🔄 Transfers</a><a href="/clips" class="tab-link">🎬 Clips</a><a href="/plan" class="tab-link">📝 Show Plan</a><a href="/season-plan" class="tab-link">🗓️ Season Plan</a><a href="/game-ideas" class="tab-link active">🎮 Game Ideas</a></nav>
+
+<div class="page">
+  <div class="doc-topbar">
+    <div class="doc-status" id="docStatus"></div>
+  </div>
+  <div class="doc-toolbar">
+    <button onmousedown="event.preventDefault()" onclick="fmt('bold')" title="Bold"><b>B</b></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('italic')" title="Italic"><i>I</i></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('underline')" title="Underline"><u>U</u></button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('formatBlock','H2')" title="Heading">H2</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('insertUnorderedList')" title="Bullet list">&#8226;</button>
+    <button onmousedown="event.preventDefault()" onclick="fmt('insertOrderedList')" title="Numbered list">1.</button>
+    <button onmousedown="event.preventDefault()" onclick="capitaliseSelection()" title="Capitalise / un-capitalise selection">Aa</button>
+    <button onmousedown="event.preventDefault()" onclick="titleCaseSelection()" title="Title Case / un-capitalise selection">Tt</button>
+    <div class="divider"></div>
+    <select onchange="setFontSize(this.value)" title="Text size">
+      <option value="">Size</option>
+      <option value="2">Small</option>
+      <option value="3">Normal</option>
+      <option value="5">Large</option>
+      <option value="7">Huge</option>
+    </select>
+    <button onmousedown="event.preventDefault()" onclick="toggleHighlight()" id="highlightBtn" title="Highlight">&#9998;</button>
+    <div class="divider"></div>
+    <button onmousedown="event.preventDefault()" onclick="insertDivider()" title="Insert yellow line">&#8213;</button>
+  </div>
+  <div class="doc-paper">
+    <div id="docBody" contenteditable="true"></div>
+  </div>
+</div>
+
+<footer>Game Ideas · EFL Pod</footer>
+
+<script>
+var saveTimer = null;
+
+function fmt(cmd, val){
+  document.execCommand(cmd, false, val || null);
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function setFontSize(size){
+  if (!size) return;
+  document.execCommand('fontSize', false, size);
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function toggleHighlight(){
+  var on = document.getElementById('highlightBtn').classList.toggle('active');
+  document.execCommand('hiliteColor', false, on ? '#FFF176' : 'transparent');
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function insertDivider(){
+  document.execCommand('insertHTML', false, '<hr class="doc-divider">');
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function replaceInSelection(range, transform){
+  var root = range.commonAncestorContainer;
+  if (root.nodeType === 3) {
+    var seg = root.data.slice(range.startOffset, range.endOffset);
+    root.data = root.data.slice(0, range.startOffset) + transform(seg) + root.data.slice(range.endOffset);
+  } else {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!range.intersectsNode(node)) continue;
+      var start = (node === range.startContainer) ? range.startOffset : 0;
+      var end = (node === range.endContainer) ? range.endOffset : node.data.length;
+      if (start >= end) continue;
+      var segment = node.data.slice(start, end);
+      node.data = node.data.slice(0, start) + transform(segment) + node.data.slice(end);
+    }
+  }
+}
+
+function capitaliseSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isAllCaps = fullText === fullText.toUpperCase() && fullText !== fullText.toLowerCase();
+  replaceInSelection(range, function(seg){ return isAllCaps ? seg.toLowerCase() : seg.toUpperCase(); });
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function toTitleCase(str){
+  var out = '';
+  var newWord = true;
+  for (var i = 0; i < str.length; i++) {
+    var ch = str[i];
+    var isLetter = ch.toLowerCase() !== ch.toUpperCase();
+    if (isLetter) {
+      out += newWord ? ch.toUpperCase() : ch.toLowerCase();
+      newWord = false;
+    } else {
+      out += ch;
+      newWord = true;
+    }
+  }
+  return out;
+}
+
+function titleCaseSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { document.getElementById('docBody').focus(); return; }
+  var range = sel.getRangeAt(0);
+  var fullText = range.cloneContents().textContent;
+  if (!fullText) { document.getElementById('docBody').focus(); return; }
+  var isTitleCase = fullText === toTitleCase(fullText);
+  replaceInSelection(range, function(seg){ return isTitleCase ? seg.toLowerCase() : toTitleCase(seg); });
+  document.getElementById('docBody').focus();
+  queueSave();
+}
+
+function setStatus(text){ document.getElementById('docStatus').textContent = text; }
+
+function loadPlan(){
+  fetch('/api/game-ideas').then(function(r){ return r.json(); }).then(function(data){
+    document.getElementById('docBody').innerHTML = data.content || '';
+    setStatus('All changes saved');
+  });
+}
+
+function queueSave(){
+  setStatus('Saving...');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(savePlan, 700);
+}
+
+function savePlan(){
+  fetch('/api/game-ideas', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: document.getElementById('docBody').innerHTML })
+  }).then(function(r){ return r.json(); }).then(function(){
+    setStatus('All changes saved');
+  });
+}
+
+function sanitizeClipboardNode(root){
+  var ALLOWED = {B:1,STRONG:1,I:1,EM:1,U:1,H2:1,UL:1,OL:1,LI:1,BR:1,DIV:1,P:1,FONT:1,HR:1,SPAN:1};
+  var all = Array.prototype.slice.call(root.querySelectorAll('*'));
+  all.forEach(function(el){
+    if (!ALLOWED[el.tagName]) {
+      var parent = el.parentNode;
+      if (parent) {
+        while (el.firstChild) parent.insertBefore(el.firstChild, el);
+        parent.removeChild(el);
+      }
+      return;
+    }
+    Array.prototype.slice.call(el.attributes).forEach(function(a){
+      var name = a.name.toLowerCase();
+      if (el.tagName === 'FONT' && name === 'size' && /^[1-7]$/.test(a.value)) return;
+      if (el.tagName === 'FONT' && name === 'color' && /^#?[0-9a-fA-F]{3,8}$/.test(a.value)) return;
+      if (el.tagName === 'HR' && name === 'class') { el.setAttribute('class', 'doc-divider'); return; }
+      if (el.tagName === 'SPAN' && name === 'style') {
+        var m = a.value.match(/background-color:\\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)/i);
+        if (m) { el.setAttribute('style', 'background-color:' + m[1]); return; }
+      }
+      el.removeAttribute(a.name);
+    });
+  });
+}
+
+function clipboardFromSelection(){
+  var sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return null;
+  var range = sel.getRangeAt(0);
+  var container = document.createElement('div');
+  container.appendChild(range.cloneContents());
+  sanitizeClipboardNode(container);
+  container.setAttribute('data-efldoc', '1');
+  return { html: container.outerHTML, text: container.textContent, range: range };
+}
+
+document.getElementById('docBody').addEventListener('input', queueSave);
+document.getElementById('docBody').addEventListener('copy', function(e){
+  var clip = clipboardFromSelection();
+  if (!clip) return;
+  e.clipboardData.setData('text/html', clip.html);
+  e.clipboardData.setData('text/plain', clip.text);
+  e.preventDefault();
+});
+document.getElementById('docBody').addEventListener('cut', function(e){
+  var clip = clipboardFromSelection();
+  if (!clip) return;
+  e.clipboardData.setData('text/html', clip.html);
+  e.clipboardData.setData('text/plain', clip.text);
+  clip.range.deleteContents();
+  e.preventDefault();
+  queueSave();
+});
+document.getElementById('docBody').addEventListener('paste', function(e){
+  e.preventDefault();
+  var cd = e.clipboardData || window.clipboardData;
+  var html = cd.getData('text/html');
+  if (html && html.indexOf('data-efldoc') !== -1) {
+    var temp = document.createElement('div');
+    temp.innerHTML = html;
+    var marker = temp.querySelector('[data-efldoc]');
+    if (marker) {
+      sanitizeClipboardNode(marker);
+      document.execCommand('insertHTML', false, marker.innerHTML);
+      queueSave();
+      return;
+    }
+  }
+  var text = cd.getData('text/plain');
+  document.execCommand('insertText', false, text);
+});
+loadPlan();
+</script>
+</body>
+</html>`;
+}
+
 const HOME = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2130,6 +2411,7 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
   <a href="/clips" class="tab-link">🎬 Clips</a>
   <a href="/plan" class="tab-link">📝 Show Plan</a>
   <a href="/season-plan" class="tab-link">🗓️ Season Plan</a>
+  <a href="/game-ideas" class="tab-link">🎮 Game Ideas</a>
 </nav>
 
 <div class="club-filter-bar">
