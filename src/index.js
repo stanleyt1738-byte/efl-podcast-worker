@@ -623,8 +623,10 @@ function transfersPage() {
 .t-empty{padding:28px 24px;color:#999;font-size:14px;font-style:italic;background:#fff;border-radius:0 0 6px 6px;border:1px solid #e8e8e8;border-top:none}
 .t-updated-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0 4px}
 .t-updated{font-size:12px;color:#aaa}
-.t-refresh-btn{font-size:12px;font-weight:800;color:#1B3A28;background:#C9A84C;padding:7px 14px;border-radius:6px;text-decoration:none;white-space:nowrap;flex-shrink:0}
-.t-refresh-btn:hover{background:#dab766}
+.t-tm-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+.t-tm-label{font-size:11px;color:#999;font-weight:700;text-transform:uppercase;letter-spacing:0.5px}
+.t-tm-btn{font-size:12px;font-weight:800;color:#1B3A28;background:#C9A84C;padding:7px 14px;border-radius:6px;text-decoration:none;white-space:nowrap}
+.t-tm-btn:hover{background:#dab766}
 @media(max-width:640px){.t-row{grid-template-columns:44px 1fr;grid-template-rows:auto auto auto}.t-move{grid-column:1/-1}.t-meta{grid-column:1/-1}.t-date{display:none}}
 footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px solid #1B3A28;margin:0 32px}
 @keyframes fadeDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
@@ -634,7 +636,12 @@ ${NAV}
 <div class="page">
 <div class="t-updated-row">
   <p class="t-updated">Updated: 7 Jul 2026 · Championship, League One &amp; League Two · Every entry sourced — Confirmed (official club announcement) or Rumour (reported but not club-confirmed) — tap Source/Evidence to check</p>
-  <a class="t-refresh-btn" href="https://claude.ai/code/routines/trig_01FXbVDUxw9LFnDmNqKbcAiS" target="_blank" rel="noopener">🔄 Refresh Transfers</a>
+  <div class="t-tm-links">
+    <span class="t-tm-label">Full live list on Transfermarkt:</span>
+    <a class="t-tm-btn" href="https://www.transfermarkt.co.uk/championship/transfers/wettbewerb/GB2/plus/?saison_id=2026&amp;s_w=s&amp;leihe=3&amp;intern=0&amp;intern=1" target="_blank" rel="noopener">Championship ↗</a>
+    <a class="t-tm-btn" href="https://www.transfermarkt.co.uk/-/transfers/wettbewerb/GB3/plus/?saison_id=2026&amp;s_w=s&amp;leihe=3&amp;intern=0&amp;intern=1" target="_blank" rel="noopener">League One ↗</a>
+    <a class="t-tm-btn" href="https://www.transfermarkt.co.uk/-/transfers/wettbewerb/GB4/plus/?saison_id=2026&amp;s_w=s&amp;leihe=3&amp;intern=0&amp;intern=1" target="_blank" rel="noopener">League Two ↗</a>
+  </div>
 </div>
 
 <div class="t-section-hdr confirmed">✅ Confirmed</div>
