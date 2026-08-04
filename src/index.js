@@ -1471,11 +1471,16 @@ body{font-family:'Inter',sans-serif;background:#f0f2ef;color:#111;font-size:15px
 #exTitle{font-size:28px;font-weight:900;color:#111}
 #exMeta{font-size:13px;color:#888;font-weight:700;margin-top:6px;padding-bottom:16px;border-bottom:2px solid #C9A84C;margin-bottom:16px}
 #exBody{font-size:15px;line-height:1.7;color:#222}
-#exBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;border-bottom:2px solid #C9A84C;padding-bottom:6px;margin:22px 0 10px}
+#exBody h2{font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;color:#1B3A28;margin:22px 0 10px}
 #exBody h2:first-child{margin-top:0}
 #exBody ul{padding-left:22px;margin-bottom:6px}
 #exBody li{margin-bottom:5px}
 #exBody p{margin-bottom:8px}
+#exBody hr.doc-divider{border:none;border-top:3px solid #C9A84C;margin:22px 0}
+#exBody font[size="2"]{font-size:12px}
+#exBody font[size="3"]{font-size:15px}
+#exBody font[size="5"]{font-size:19px}
+#exBody font[size="7"]{font-size:26px}
 .export-footer{text-align:center;color:#bbb;font-size:12px;padding:10px 0 30px}
 @media print{
   .export-bar{display:none}
