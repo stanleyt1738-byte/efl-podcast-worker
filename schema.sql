@@ -62,3 +62,17 @@ CREATE TABLE IF NOT EXISTS headlines (
   fetched_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_headlines_league ON headlines(league);
+
+CREATE TABLE IF NOT EXISTS standings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  league TEXT NOT NULL,
+  pos INTEGER NOT NULL,
+  abbrev TEXT NOT NULL,
+  club TEXT NOT NULL,
+  pts TEXT NOT NULL,
+  deductions TEXT DEFAULT '',
+  note_desc TEXT DEFAULT '',
+  note_color TEXT DEFAULT '',
+  fetched_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_standings_league ON standings(league);

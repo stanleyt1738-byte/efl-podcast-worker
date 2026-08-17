@@ -171,19 +171,43 @@ export default {
       return json({ ok: true });
     }
 
+    if (p === "/api/standings/refresh" && request.method === "POST") {
+      await refreshStandings(env);
+      return json({ ok: true });
+    }
+
     if (p === "/") {
-      const { results } = await env.DB.prepare("SELECT league, title, url FROM headlines ORDER BY league, id").all();
-      const byLeague = { championship: [], league1: [], league2: [], national: [] };
-      for (const row of results) {
-        if (byLeague[row.league]) byLeague[row.league].push(row);
+      const { results: headlineRows } = await env.DB.prepare("SELECT league, title, url FROM headlines ORDER BY league, id").all();
+      const headlinesByLeague = { championship: [], league1: [], league2: [], national: [] };
+      for (const row of headlineRows) {
+        if (headlinesByLeague[row.league]) headlinesByLeague[row.league].push(row);
       }
+
+      const { results: standingRows } = await env.DB.prepare("SELECT league, pos, abbrev, club, pts, note_desc, note_color, deductions FROM standings ORDER BY league, pos").all();
+      const standingsByLeague = { championship: [], league1: [], league2: [] };
+      for (const row of standingRows) {
+        if (standingsByLeague[row.league]) standingsByLeague[row.league].push(row);
+      }
+
       let html = HOME;
-      for (const league of Object.keys(byLeague)) {
-        const items = byLeague[league];
+      for (const league of Object.keys(headlinesByLeague)) {
+        const items = headlinesByLeague[league];
         const listHtml = items.length
           ? `<ul class="headline-list">${items.map((h) => `<li><a href="${escapeHtml(h.url)}" target="_blank">${escapeHtml(h.title)}</a></li>`).join("")}</ul>`
           : `<p class="headline-empty">No headlines cached yet — refreshes every Monday morning.</p>`;
         html = html.replace(`<!--HEADLINES:${league}-->`, listHtml);
+      }
+      for (const league of Object.keys(standingsByLeague)) {
+        const rows = standingsByLeague[league];
+        const rowsHtml = rows.length
+          ? rows.map((r) => {
+              const rowClass = /relegation/i.test(r.note_desc || "") ? "dn" : /playoff/i.test(r.note_desc || "") ? "po" : /promotion/i.test(r.note_desc || "") ? "up" : "";
+              const chip = r.note_desc ? `<span class="chip" style="background:${escapeHtml(r.note_color || "#eee")}20;color:${escapeHtml(r.note_color || "#555")}">${escapeHtml(r.note_desc)}</span>` : "";
+              const note = r.deductions ? `${r.deductions} pts deducted` : "";
+              return `<tr class="${rowClass}"><td class="pos">${r.pos}</td><td class="club"><span class="bge" style="background:#555">${escapeHtml(r.abbrev)}</span>${escapeHtml(r.club)}</td><td class="pts">${r.pts}</td><td>${chip}</td><td class="note">${escapeHtml(note)}</td></tr>`;
+            }).join("")
+          : `<tr><td colspan="5" class="headline-empty">No table cached yet — refreshes every Monday morning.</td></tr>`;
+        html = html.replace(`<!--TABLE:${league}-->`, rowsHtml);
       }
       return ok(html);
     }
@@ -194,6 +218,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (event.cron === "0 6 * * 1") {
       await refreshHeadlines(env);
+      await refreshStandings(env);
       return;
     }
     const { results } = await env.DB.prepare("SELECT * FROM push_subscriptions WHERE COALESCE(muted, 0) = 0").all();
@@ -244,6 +269,49 @@ async function refreshHeadlines(env) {
       for (const item of items) {
         await env.DB.prepare("INSERT INTO headlines (league, title, url, fetched_at) VALUES (?, ?, ?, datetime('now'))")
           .bind(league, item.title, item.url).run();
+      }
+    } catch (e) {}
+  }
+}
+
+const STANDINGS_FEEDS = {
+  championship: "https://www.espn.com/soccer/standings/_/league/eng.2",
+  league1: "https://www.espn.com/soccer/standings/_/league/eng.3",
+  league2: "https://www.espn.com/soccer/standings/_/league/eng.4",
+};
+
+function parseEspnStandings(html) {
+  const m = html.match(/window\['__espnfitt__'\]\s*=\s*(\{.*?\});/s);
+  if (!m) return [];
+  const data = JSON.parse(m[1]);
+  const root = data.page.content.standings;
+  const headers = root.groups.headers;
+  const pointsIdx = headers.points ? headers.points.i : 3;
+  const deductionsIdx = headers.deductions ? headers.deductions.i : 9;
+  const rows = root.groups.groups[0].standings;
+  return rows.map((row, i) => ({
+    pos: i + 1,
+    abbrev: row.team.abbrev,
+    club: row.team.displayName,
+    pts: row.stats[pointsIdx],
+    deductions: row.stats[deductionsIdx] || "",
+    noteDesc: row.note ? row.note.description : "",
+    noteColor: row.note ? row.note.color : "",
+  }));
+}
+
+async function refreshStandings(env) {
+  for (const [league, url] of Object.entries(STANDINGS_FEEDS)) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" } });
+      const html = await res.text();
+      const rows = parseEspnStandings(html);
+      if (!rows.length) continue;
+      await env.DB.prepare("DELETE FROM standings WHERE league=?").bind(league).run();
+      for (const r of rows) {
+        await env.DB.prepare(
+          "INSERT INTO standings (league, pos, abbrev, club, pts, deductions, note_desc, note_color, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))"
+        ).bind(league, r.pos, r.abbrev, r.club, r.pts, r.deductions, r.noteDesc, r.noteColor).run();
       }
     } catch (e) {}
   }
@@ -2195,7 +2263,6 @@ a{color:#1B3A28;text-decoration:underline}
 .chip-po{background:#dce9ff;color:#1a3799}
 .chip-dn{background:#f8d7da;color:#721c24}
 .chip-mid{background:#f0f0f0;color:#555}
-.ltable-note{font-size:13px;color:#777;margin:6px 0 16px;font-style:italic}
 
 /* STORY */
 .story{border-left:4px solid #1B3A28;background:#f7f7f7;padding:15px 18px;margin-bottom:10px;border-radius:0 6px 6px 0;transition:box-shadow .2s,transform .15s}
@@ -2284,33 +2351,9 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
   <table class="ltable">
     <thead><tr><th class="c">Pos</th><th>Club</th><th class="c">Pts</th><th>Status</th><th>Note</th></tr></thead>
     <tbody>
-      <tr class="up"><td class="pos">1</td><td class="club"><span class="bge" style="background:#0056A2">COV</span>Coventry City</td><td class="pts">95</td><td><span class="chip chip-up">Champions</span></td><td class="note">Frank Lampard — 25-year wait</td></tr>
-      <tr class="up"><td class="pos">2</td><td class="club"><span class="bge" style="background:#0044A0">IPS</span>Ipswich Town</td><td class="pts">84</td><td><span class="chip chip-up">Promoted</span></td><td class="note">Back after one PL season</td></tr>
-      <tr class="po"><td class="pos">3</td><td class="club"><span class="bge" style="background:#001489">MIL</span>Millwall</td><td class="pts">83</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">Eyeing first-ever PL promotion</td></tr>
-      <tr class="po"><td class="pos">4</td><td class="club"><span class="bge" style="background:#D71920">SOU</span>Southampton ⚡</td><td class="pts">80</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">20-game unbeaten run</td></tr>
-      <tr class="po"><td class="pos">5</td><td class="club"><span class="bge" style="background:#CC0000">MID</span>Middlesbrough</td><td class="pts">80</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">Spygate victims</td></tr>
-      <tr class="po"><td class="pos">6</td><td class="club"><span class="bge" style="background:#F5A12D" class="dk">HUL</span>Hull City</td><td class="pts">73</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">Final-day comeback vs Norwich</td></tr>
-      <tr><td class="pos">7</td><td class="club"><span class="bge" style="background:#CC0000">WRX</span>Wrexham</td><td class="pts">71</td><td></td><td class="note">Final-day heartbreak</td></tr>
-      <tr><td class="pos">8</td><td class="club"><span class="bge" style="background:#1C1C1C">DER</span>Derby County</td><td class="pts">69</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">9</td><td class="club"><span class="bge" style="background:#00A650">NOR</span>Norwich City</td><td class="pts">65</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">10</td><td class="club"><span class="bge" style="background:#2463AE">BIR</span>Birmingham City</td><td class="pts">64</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">11</td><td class="club"><span class="bge" style="background:#1C1C1C">SWA</span>Swansea City</td><td class="pts">64</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">12</td><td class="club"><span class="bge" style="background:#CC0000">BCY</span>Bristol City</td><td class="pts">62</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">13</td><td class="club"><span class="bge" style="background:#CC0000">SHU</span>Sheffield United</td><td class="pts">60</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">14</td><td class="club"><span class="bge" style="background:#1B3A7A">PNE</span>Preston North End</td><td class="pts">60</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">15</td><td class="club"><span class="bge" style="background:#1B5CB5">QPR</span>Queens Park Rangers</td><td class="pts">58</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">16</td><td class="club"><span class="bge" style="background:#FBEE23;color:#111">WAT</span>Watford</td><td class="pts">57</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">17</td><td class="club"><span class="bge" style="background:#CC0000">STK</span>Stoke City</td><td class="pts">55</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">18</td><td class="club"><span class="bge" style="background:#001489">POM</span>Portsmouth</td><td class="pts">55</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">19</td><td class="club"><span class="bge" style="background:#CC0000">CHA</span>Charlton Athletic</td><td class="pts">53</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">20</td><td class="club"><span class="bge" style="background:#009EE2">BBR</span>Blackburn Rovers</td><td class="pts">52</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">21</td><td class="club"><span class="bge" style="background:#003087">WBA</span>West Brom</td><td class="pts">51</td><td><span class="chip chip-mid">Stayed up</span></td><td class="note">−2pts PSR (Apr 2026)</td></tr>
-      <tr class="dn"><td class="pos">22</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">OXF</span>Oxford United</td><td class="pts">47</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">To League One</td></tr>
-      <tr class="dn"><td class="pos">23</td><td class="club"><span class="bge" style="background:#003090">LEI</span>Leicester City</td><td class="pts">46</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">−6pts PSR · To League One</td></tr>
-      <tr class="dn"><td class="pos">24</td><td class="club"><span class="bge" style="background:#0066B2">SWE</span>Sheffield Wednesday</td><td class="pts">—</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">−18pts · Record-time relegation</td></tr>
+      <!--TABLE:championship-->
     </tbody>
   </table>
-  <div class="ltable-note">Arriving next season: Wolverhampton Wanderers, Burnley &amp; West Ham United (relegated from Premier League)</div>
 </div>
 
 
@@ -2330,33 +2373,9 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
   <table class="ltable">
     <thead><tr><th class="c">Pos</th><th>Club</th><th class="c">Pts</th><th>Status</th><th>Note</th></tr></thead>
     <tbody>
-      <tr class="up"><td class="pos">1</td><td class="club"><span class="bge" style="background:#CC0000">LIN</span>Lincoln City</td><td class="pts">103</td><td><span class="chip chip-up">Champions</span></td><td class="note">Championship — first since 1961!</td></tr>
-      <tr class="up"><td class="pos">2</td><td class="club"><span class="bge" style="background:#0070B5">CAR</span>Cardiff City</td><td class="pts">91</td><td><span class="chip chip-up">Promoted</span></td><td class="note">Bounced straight back</td></tr>
-      <tr class="po"><td class="pos">3</td><td class="club"><span class="bge" style="background:#0044A0">SKC</span>Stockport County</td><td class="pts">77</td><td><span class="chip chip-po">Play-offs</span></td><td class="note"></td></tr>
-      <tr class="po"><td class="pos">4</td><td class="club"><span class="bge" style="background:#6C1D45">BRA</span>Bradford City</td><td class="pts">77</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">Valley Parade — Thu 14 May</td></tr>
-      <tr class="po"><td class="pos">5</td><td class="club"><span class="bge" style="background:#1C3A8A">BOL</span>Bolton Wanderers</td><td class="pts">75</td><td><span class="chip chip-po">Play-offs</span></td><td class="note"></td></tr>
-      <tr class="po"><td class="pos">6</td><td class="club"><span class="bge" style="background:#CC0000">STG</span>Stevenage</td><td class="pts">75</td><td><span class="chip chip-po">Play-offs</span></td><td class="note"></td></tr>
-      <tr><td class="pos">7</td><td class="club"><span class="bge" style="background:#F87521">LUT</span>Luton Town</td><td class="pts">74</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">8</td><td class="club"><span class="bge" style="background:#007B3C">PLY</span>Plymouth Argyle</td><td class="pts">73</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">9</td><td class="club"><span class="bge" style="background:#0066B2">HUD</span>Huddersfield Town</td><td class="pts">67</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">10</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">MFD</span>Mansfield Town</td><td class="pts">65</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">11</td><td class="club"><span class="bge" style="background:#1C2D67">WYC</span>Wycombe Wanderers</td><td class="pts">63</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">12</td><td class="club"><span class="bge" style="background:#004494">REA</span>Reading</td><td class="pts">63</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">13</td><td class="club"><span class="bge" style="background:#F68712">BPL</span>Blackpool</td><td class="pts">60</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">14</td><td class="club"><span class="bge" style="background:#CC0000">DON</span>Doncaster Rovers</td><td class="pts">60</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">15</td><td class="club"><span class="bge" style="background:#CC0000">BAR</span>Barnsley</td><td class="pts">59</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">16</td><td class="club"><span class="bge" style="background:#1C5AB7">WIG</span>Wigan Athletic</td><td class="pts">56</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">17</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">BUR</span>Burton Albion</td><td class="pts">54</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">18</td><td class="club"><span class="bge" style="background:#0044A0">PBO</span>Peterborough United</td><td class="pts">53</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">19</td><td class="club"><span class="bge" style="background:#0044A0">WIM</span>AFC Wimbledon</td><td class="pts">53</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">20</td><td class="club"><span class="bge" style="background:#CC0000">LEY</span>Leyton Orient</td><td class="pts">52</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">21</td><td class="club"><span class="bge" style="background:#CC0000">EXE</span>Exeter City</td><td class="pts">49</td><td></td><td class="note"></td></tr>
-      <tr class="dn"><td class="pos">22</td><td class="club"><span class="bge" style="background:#1C1C1C">PVA</span>Port Vale</td><td class="pts">42</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">To League Two</td></tr>
-      <tr class="dn"><td class="pos">23</td><td class="club"><span class="bge" style="background:#CC0000">ROT</span>Rotherham United</td><td class="pts">41</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">To League Two</td></tr>
-      <tr class="dn"><td class="pos">24</td><td class="club"><span class="bge" style="background:#A50026">NTN</span>Northampton Town</td><td class="pts">35</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">9 wins all season</td></tr>
+      <!--TABLE:league1-->
     </tbody>
   </table>
-  <div class="ltable-note">Arriving next season: Leicester City, Sheffield Wednesday, Oxford United (relegated from Championship)</div>
 </div>
 
 
@@ -2376,30 +2395,7 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
   <table class="ltable">
     <thead><tr><th class="c">Pos</th><th>Club</th><th class="c">Pts</th><th>Status</th><th>Note</th></tr></thead>
     <tbody>
-      <tr class="up"><td class="pos">1</td><td class="club"><span class="bge" style="background:#CC0000">BRO</span>Bromley FC</td><td class="pts">87</td><td><span class="chip chip-up">Champions</span></td><td class="note">First time in L1 in 134 years!</td></tr>
-      <tr class="up"><td class="pos">2</td><td class="club"><span class="bge" style="background:#CC0000">MKD</span>MK Dons</td><td class="pts">86</td><td><span class="chip chip-up">Promoted</span></td><td class="note">3–0 vs Tranmere to clinch</td></tr>
-      <tr class="up"><td class="pos">3</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">CAM</span>Cambridge United</td><td class="pts">82</td><td><span class="chip chip-up">Promoted</span></td><td class="note">Straight back after one season</td></tr>
-      <tr class="po"><td class="pos">4</td><td class="club"><span class="bge" style="background:#CC0000">SAL</span>Salford City</td><td class="pts">81</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">Karl Robinson · Famous owners</td></tr>
-      <tr class="po"><td class="pos">5</td><td class="club"><span class="bge" style="background:#1C1C1C">NTM</span>Notts County</td><td class="pts">80</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">World's oldest professional club</td></tr>
-      <tr class="po"><td class="pos">6</td><td class="club"><span class="bge" style="background:#2463AE">CHE</span>Chesterfield</td><td class="pts">79</td><td><span class="chip chip-po">Play-offs</span></td><td class="note"></td></tr>
-      <tr class="po"><td class="pos">7</td><td class="club"><span class="bge" style="background:#1C1C1C">GRI</span>Grimsby Town</td><td class="pts">78</td><td><span class="chip chip-po">Play-offs</span></td><td class="note">Scored after 26 secs — then lost</td></tr>
-      <tr><td class="pos">8</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">BNT</span>Barnet</td><td class="pts">76</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">9</td><td class="club"><span class="bge" style="background:#CC0000">SWI</span>Swindon Town</td><td class="pts">75</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">10</td><td class="club"><span class="bge" style="background:#0044A0">OLD</span>Oldham Athletic</td><td class="pts">68</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">11</td><td class="club"><span class="bge" style="background:#CC0000">CRE</span>Crewe Alexandra</td><td class="pts">67</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">12</td><td class="club"><span class="bge" style="background:#0044A0">COL</span>Colchester United</td><td class="pts">66</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">13</td><td class="club"><span class="bge" style="background:#CC0000">WAL</span>Walsall</td><td class="pts">65</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">14</td><td class="club"><span class="bge" style="background:#003087">BRV</span>Bristol Rovers</td><td class="pts">62</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">15</td><td class="club"><span class="bge" style="background:#CC0000">FLT</span>Fleetwood Town</td><td class="pts">61</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">16</td><td class="club"><span class="bge" style="background:#CC0000">ACC</span>Accrington Stanley</td><td class="pts">53</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">17</td><td class="club"><span class="bge" style="background:#003087">GIL</span>Gillingham</td><td class="pts">53</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">18</td><td class="club"><span class="bge" style="background:#CC0000">CHT</span>Cheltenham Town</td><td class="pts">52</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">19</td><td class="club"><span class="bge" style="background:#0044A0">SHR</span>Shrewsbury Town</td><td class="pts">49</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">20</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">NPT</span>Newport County</td><td class="pts">43</td><td></td><td class="note"></td></tr>
-      <tr><td class="pos">21</td><td class="club"><span class="bge" style="background:#0044A0">TRN</span>Tranmere Rovers</td><td class="pts">41</td><td></td><td class="note"></td></tr>
-      <tr class="dn"><td class="pos">22</td><td class="club"><span class="bge" style="background:#CC0000">CRW</span>Crawley Town</td><td class="pts">40</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">To National League</td></tr>
-      <tr class="dn"><td class="pos">23</td><td class="club"><span class="bge" style="background:#F8BC00;color:#111">HGT</span>Harrogate Town</td><td class="pts">39</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">Ended 6-season EFL stay</td></tr>
-      <tr class="dn"><td class="pos">24</td><td class="club"><span class="bge" style="background:#CC0000">BRW</span>Barrow</td><td class="pts">36</td><td><span class="chip chip-dn">Relegated</span></td><td class="note">Newport sent them down</td></tr>
+      <!--TABLE:league2-->
     </tbody>
   </table>
 </div>
