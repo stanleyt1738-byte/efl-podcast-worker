@@ -53,3 +53,12 @@ CREATE TABLE IF NOT EXISTS game_ideas (
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 INSERT OR IGNORE INTO game_ideas (id, content) VALUES (1, '');
+
+CREATE TABLE IF NOT EXISTS headlines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  league TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  fetched_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_headlines_league ON headlines(league);

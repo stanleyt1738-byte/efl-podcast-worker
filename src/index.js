@@ -166,10 +166,36 @@ export default {
       return new Response(MANIFEST_JSON, { headers: { "Content-Type": "application/manifest+json" } });
     }
 
+    if (p === "/api/headlines/refresh" && request.method === "POST") {
+      await refreshHeadlines(env);
+      return json({ ok: true });
+    }
+
+    if (p === "/") {
+      const { results } = await env.DB.prepare("SELECT league, title, url FROM headlines ORDER BY league, id").all();
+      const byLeague = { championship: [], league1: [], league2: [], national: [] };
+      for (const row of results) {
+        if (byLeague[row.league]) byLeague[row.league].push(row);
+      }
+      let html = HOME;
+      for (const league of Object.keys(byLeague)) {
+        const items = byLeague[league];
+        const listHtml = items.length
+          ? `<ul class="headline-list">${items.map((h) => `<li><a href="${escapeHtml(h.url)}" target="_blank">${escapeHtml(h.title)}</a></li>`).join("")}</ul>`
+          : `<p class="headline-empty">No headlines cached yet — refreshes every Monday morning.</p>`;
+        html = html.replace(`<!--HEADLINES:${league}-->`, listHtml);
+      }
+      return ok(html);
+    }
+
     return ok(HOME);
   },
 
   async scheduled(event, env, ctx) {
+    if (event.cron === "0 6 * * 1") {
+      await refreshHeadlines(env);
+      return;
+    }
     const { results } = await env.DB.prepare("SELECT * FROM push_subscriptions WHERE COALESCE(muted, 0) = 0").all();
     for (const sub of results) {
       try {
@@ -181,6 +207,47 @@ export default {
     }
   },
 };
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+const HEADLINE_FEEDS = {
+  championship: "https://feeds.bbci.co.uk/sport/football/championship/rss.xml",
+  league1: "https://feeds.bbci.co.uk/sport/football/league-one/rss.xml",
+  league2: "https://feeds.bbci.co.uk/sport/football/league-two/rss.xml",
+  national: "https://feeds.bbci.co.uk/sport/football/national-league/rss.xml",
+};
+
+function parseRssHeadlines(xml, limit) {
+  const items = [];
+  const itemRe = /<item>([\s\S]*?)<\/item>/g;
+  let m;
+  while ((m = itemRe.exec(xml)) && items.length < limit) {
+    const block = m[1];
+    const titleM = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/);
+    const linkM = block.match(/<link>([\s\S]*?)<\/link>/);
+    if (titleM && linkM) {
+      items.push({ title: titleM[1].trim(), url: linkM[1].split("?")[0].trim() });
+    }
+  }
+  return items;
+}
+
+async function refreshHeadlines(env) {
+  for (const [league, feedUrl] of Object.entries(HEADLINE_FEEDS)) {
+    try {
+      const res = await fetch(feedUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
+      const xml = await res.text();
+      const items = parseRssHeadlines(xml, 6);
+      await env.DB.prepare("DELETE FROM headlines WHERE league=?").bind(league).run();
+      for (const item of items) {
+        await env.DB.prepare("INSERT INTO headlines (league, title, url, fetched_at) VALUES (?, ?, ?, datetime('now'))")
+          .bind(league, item.title, item.url).run();
+      }
+    } catch (e) {}
+  }
+}
 
 const VAPID_PUBLIC_KEY = "BOovtABGccd6ylrrln3SLHuHGHDYG7Pg-5HXYHv1gIrXSviE-GpI97rpxBKGnW5vtJB7ZhZR16G59l44QmyeIs8";
 
@@ -2150,6 +2217,14 @@ a{color:#1B3A28;text-decoration:underline}
 
 .sources-line{font-size:13px;color:#aaa;margin:6px 0 0}
 
+/* HEADLINES */
+.headline-list{list-style:none;padding:0;margin:0}
+.headline-list li{border-bottom:1px solid #f0f0f0;padding:10px 0}
+.headline-list li:last-child{border-bottom:none}
+.headline-list a{color:#111;font-size:15px;font-weight:600;text-decoration:none}
+.headline-list a:hover{color:#1B3A28;text-decoration:underline}
+.headline-empty{color:#999;font-size:14px;font-style:italic}
+
 footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px solid #1B3A28;margin:0 32px}
 
 @media(max-width:600px){
@@ -2165,12 +2240,6 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
 .tab-link{display:inline-block;padding:13px 20px;font-size:13px;font-weight:700;color:#666;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px;text-transform:uppercase;letter-spacing:0.5px;white-space:nowrap;transition:color .2s,border-bottom-color .25s}
 .tab-link:hover{color:#1B3A28;border-bottom-color:rgba(201,168,76,0.5)}
 .tab-link.active{color:#1B3A28;border-bottom-color:#C9A84C}
-.club-filter-bar{background:#fff;border-bottom:1px solid #e8e8e8;padding:12px 32px;display:flex;align-items:center;gap:10px}
-.club-filter-bar label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;color:#1B3A28}
-.club-filter-bar select{font-family:inherit;font-size:14px;font-weight:600;color:#111;background:#f5f5f5;border:1px solid #ddd;border-radius:5px;padding:7px 12px;cursor:pointer}
-.club-filter-bar select:focus{outline:2px solid #C9A84C}
-.club-filter-note{font-size:12px;color:#999;margin-left:auto}
-@media(max-width:600px){.club-filter-bar{padding:10px 16px;flex-wrap:wrap}.club-filter-note{margin-left:0;width:100%}}
 @keyframes fadeDown{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 </style>
 </head>
@@ -2197,12 +2266,6 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
   <a href="/game-ideas" class="tab-link">🎮 Game Ideas</a>
 </nav>
 
-<div class="club-filter-bar">
-  <label for="clubFilter">Filter by club</label>
-  <select id="clubFilter"><option value="">All Clubs</option></select>
-  <span class="club-filter-note" id="clubFilterNote"></span>
-</div>
-
 <div class="page">
 
 <!-- ═══════════════════════ CHAMPIONSHIP ═══════════════════════ -->
@@ -2212,63 +2275,8 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
 </div>
 
 <div class="div-section">
-  <div class="sub-hdr red">Summer News <span class="sub-hdr-badge">Pre-Season</span></div>
-
-  <div class="story red" data-clubs="Southampton, Middlesbrough, Hull City">
-    <h3><span class="bge" style="background:#D71920">SOU</span>🔴 Spygate hangover: Saints start on -4 — and keep the manager anyway</h3>
-    <p>Southampton were expelled from the play-off final in May after admitting staff — authorised by head coach Tonda Eckert — filmed opponents' training sessions (Oxford, Ipswich, and the semi vs Middlesbrough; a junior analyst intern was sent to spy on Oxford). Their appeal was dismissed, Middlesbrough took their Wembley place instead and lost 1–0 to Hull City (McBurnie, 90+5', att. 84,506, Hull promoted). Saints carry a <strong>four-point deduction into 2026/27</strong> — and owner Dragan Solak has given Eckert his full backing, so he stays as head coach. Their CEO called the punishment "manifestly disproportionate."</p>
-    <div class="src"><a href="https://en.wikipedia.org/wiki/2026_EFL_Championship_play-off_final" target="_blank">Wikipedia</a> <a href="https://www.skysports.com/football/news/11095/13550009/spygate-latest-tonda-eckert-given-southampton-owners-backing-as-head-coach-apologises-for-scandal" target="_blank">Sky Sports</a></div>
-  </div>
-
-  <div class="story" data-clubs="Wolverhampton Wanderers, Blackburn Rovers, Burnley, West Ham United">
-    <h3>⬇️ Three Premier League clubs arrive: Wolves, Burnley &amp; West Ham</h3>
-    <p>Wolves sacked Rob Edwards and appointed 46-year-old <strong>César Peixoto</strong> from Gil Vicente — a relegated club betting parachute money on a coach with zero English football experience; he's thrown straight in at home to Blackburn on opening night, Friday 14 Aug, live on Sky (Tony Mowbray's first game back at Molineux in his second Rovers spell). Burnley open at Turf Moor against West Ham (Sun 16 Aug) — two relegated sides colliding on matchday one.</p>
-  </div>
-
-  <div class="story red" data-clubs="West Ham United, Aston Villa">
-    <h3>⚽ West Ham's Bowen saga: Villa reportedly priced out, he may just... stay</h3>
-    <p>West Ham are down after 13 years in the Premier League, and captain Jarrod Bowen is the summer's defining soap opera. Aston Villa were the front-runners but reportedly walked away after a £19.4m UEFA fine wrecked their maths on the ~£50m asking price; West Ham now feel it's "increasingly clear" the 29-year-old stays for a season in the Championship. Elsewhere: Wan-Bissaka is expected to draw Premier League interest, while Kilman, Hermansen and Walker-Peters are all reportedly staying put. The fixture computer hasn't been kind either way — Burnley away on opening night.</p>
-  </div>
-
-  <div class="story" data-clubs="Sheffield Wednesday">
-    <h3><span class="bge" style="background:#0066B2">SWE</span>💰 Sheffield Wednesday's £20m takeover — and the crest is coming back</h3>
-    <p>The Storch family and Tom Costin completed a £20m takeover via Arise Capital Partners on 2 May, ending the Dejphon Chansiri era. The EFL waived a looming 15-point penalty that would otherwise have hit them in League One. Fans then voted ~96% in favour of reverting to the classic "stylised owl" crest last used in 2016 — ratified by the EFL for 2026/27.</p>
-    <div class="src"><a href="https://www.skysports.com/football/news/11703/13539108/sheffield-wednesday-david-storch-and-arise-capital-partners-consortium-complete-takeover" target="_blank">Sky Sports</a></div>
-  </div>
-
-  <div class="story" data-clubs="Wolverhampton Wanderers, Blackburn Rovers, Burnley, West Ham United, Wrexham, Cardiff City, Sheffield United, Birmingham City">
-    <h3>📅 Fixtures out, play-offs expanding to six teams</h3>
-    <p>The 2026/27 fixture list was released 25 June — season starts 14–17 August. Standout openers: Wolves vs Blackburn (new managers on debut), Burnley vs West Ham at Turf Moor, Wrexham vs Cardiff City (first game back for Cardiff), Sheffield United vs Birmingham. Structural change to flag: the Championship play-offs expand from four to six qualifying teams from this season.</p>
-  </div>
-
-  <div class="story" data-clubs="Bristol City, Lincoln City, Watford, West Bromwich Albion">
-    <h3>🔄 Manager merry-go-round</h3>
-    <p>In, out, and one big surprise: <strong>Bristol City hired Michael Skubala</strong> — the man who just took Lincoln City up as League One champions — to replace the sacked Gerhard Struber. Watford appointed Italian Alessio Dionisi after sacking Ed Still inside three months. West Brom made James Morrison permanent after he steadied the ship post-Eric Ramsay. Lincoln, in turn, have promoted internally (Chris Cohen &amp; Tom Shaw) rather than replace Skubala with an outside appointment.</p>
-  </div>
-
-  <div class="story red" data-clubs="West Ham United, Tottenham Hotspur, Middlesbrough, Everton, Birmingham City">
-    <h3>💰 Two deals now DONE: Fernandes to Spurs (£85m), Hackney to Everton (£16.5m+)</h3>
-    <p>Both deals we've been tracking are over the line. <strong>Mateus Fernandes</strong>' move from West Ham to Tottenham completed 2 July at around <strong>£85m — a Spurs club record</strong> — beating Manchester United to him, and it's the biggest fee involving a Championship club this window. <strong>Hayden Hackney</strong>, reigning Championship Player of the Season, completed his switch from Middlesbrough to Everton — <strong>£16.5m guaranteed, rising to £25m</strong> with add-ons, after Boro rejected lower bids first. Boro's exodus continues: captain <strong>Dael Fry</strong> also left, on a free to Birmingham, after two rejected contract offers.</p>
-    <div class="src"><a href="https://www.skysports.com/football/news/11095/13559281" target="_blank">Sky Sports</a> <a href="https://www.espn.com/soccer/story/_/id/49228404/everton-set-sign-midfielder-hayden-hackney-middlesbrough-sources" target="_blank">ESPN</a></div>
-  </div>
-
-  <div class="story" data-clubs="Wolverhampton Wanderers, Stoke City, Southampton, Derby County, Cardiff City, Swansea City, Millwall">
-    <h3>💼 Ins &amp; outs so far</h3>
-    <p>Wolves have been busy — free-transfer swoops for <strong>Raúl Jiménez</strong> and <strong>Kieran Trippier</strong>, plus <strong>Ladislav Krejci</strong> in from Girona for £6.5m. Stoke paid £10m to Swansea for <strong>Ethan Galbraith</strong> and added <strong>Svante Ingelsson</strong> from Sheffield Wednesday; Southampton signed goalkeeper Daniel Peretz from Bayern (£6.9m); Derby brought in <strong>Bobby Clark</strong> from RB Salzburg (£6m); Cardiff signed keeper <strong>Nathan Trott</strong> from Copenhagen (£1.5m); Swansea also added <strong>Moussa Yeo</strong> from Salzburg; and Millwall made their club-record signing official today — <strong>Mathis Servais</strong> in from KV Mechelen for around €6m (though one source has the true figure closer to €3m — fee genuinely disputed).</p>
-    <div class="src"><a href="https://www.lcfc.com/news-transfers" target="_blank">LCFC</a> <a href="https://sportsmole.co.uk" target="_blank">Sports Mole</a></div>
-  </div>
-
-  <div class="on-air">
-    <div class="on-air-lbl">On Air</div>
-    <ul>
-      <li>Southampton keeping Tonda Eckert after Spygate — loyalty or a club refusing to learn a lesson? Can they even function on -4 from day one?</li>
-      <li>Would Bowen at 29 really do a season of Tuesday nights at Preston — and is West Ham's relegated squad the strongest ever to go down?</li>
-      <li>Sheffield Wednesday's takeover + crest reversal — best off-season story in the whole pyramid?</li>
-      <li>Bristol City poaching the manager who just won League One off a divisional rival — smart business or bad look?</li>
-      <li>Six-team play-offs from this season — does it dilute the drama or just give more clubs a shot?</li>
-      <li>Middlesbrough sold their Player of the Season AND lost their captain on a free in the same week — rebuild or fire sale?</li>
-    </ul>
-  </div>
+  <div class="sub-hdr">Headlines</div>
+  <!--HEADLINES:championship-->
 </div>
 
 <div class="div-section">
@@ -2313,45 +2321,8 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
 </div>
 
 <div class="div-section">
-  <div class="sub-hdr red">Summer News <span class="sub-hdr-badge">Pre-Season</span></div>
-
-  <div class="story" data-clubs="Bolton Wanderers, Stockport County">
-    <h3><span class="bge" style="background:#1C3A8A">BOL</span>🏆 Bolton Wanderers 4-1 Stockport County — Trotters back in the Championship</h3>
-    <p>Wembley, 24 May, att. 48,268. Rúben Rodrigues scored twice (3', a stoppage-time penalty) either side of a Kyle Wootton own goal and a Sam Dalby strike; Adama Sidibeh's reply came too late. Stockport's Josh Dacres-Cogley was sent off before the late penalty. Bolton return to the second tier after seven years away.</p>
-    <div class="src"><a href="https://www.bwfc.co.uk/news/play-final-report-wanderers-4-stockport-county-1" target="_blank">Bolton Wanderers</a></div>
-  </div>
-
-  <div class="story red" data-clubs="Sheffield Wednesday, Swansea City, Aston Villa">
-    <h3><span class="bge" style="background:#0066B2">SWE</span>💰 Sheffield Wednesday land in League One with a new owner and a new (old) crest</h3>
-    <p>Fresh off a £20m takeover and an EFL-ratified return to the classic "stylised owl" badge, Wednesday arrive as one of the biggest scalps this division has ever had. On the pitch: Ricardo Santos in from Swansea, Callum Slattery and Jordi Liongola added, Sil Swinkels close to a permanent move from Aston Villa. Their first home game of the new era is a Yorkshire derby.</p>
-  </div>
-
-  <div class="story red" data-clubs="Leicester City">
-    <h3><span class="bge" style="background:#003090">LEI</span>🦊 Leicester in League One for only the 2nd time in 142 years — 16 exits and counting</h3>
-    <p>Ten years on from the 5,000-1 title, back-to-back relegations (plus a 6-point PSR deduction) have sent Leicester into the third tier. Russell Martin has been appointed on a deal to <strong>2029</strong>, replacing caretaker Gary Rowett. The exodus is already at <strong>16 exits</strong>: Ricardo Pereira among 10 released, five loanees returned, with Winks, Faes and academy lifer Hamza Choudhury all expected to follow. 22-year-old Ben Nelson is reportedly being circled by Man Utd, Chelsea and Torino (rumour). Leicester open the season away at Notts County — the world's oldest professional club hosting the 2016 Premier League champions in the third tier — Sat 15 Aug, 12:30pm, live on Sky.</p>
-    <div class="src"><a href="https://www.lcfc.com/media-article/chairman-statement-leicester-city-relegated-league-one" target="_blank">LCFC</a></div>
-  </div>
-
-  <div class="story" data-clubs="Blackpool, Luton Town, Barnsley, Huddersfield Town, Exeter City, Wigan Athletic, Stockport County, Lincoln City, Bristol City, Oxford United">
-    <h3>🔄 Manager merry-go-round</h3>
-    <p>Blackpool appointed <strong>Steve Bruce</strong>; Luton Town brought back boyhood fan <strong>Jack Wilshere</strong>; Barnsley re-appointed <strong>Daniel Stendel</strong> for a second Oakwell spell, seven years after his 91-point promotion side; Huddersfield made <strong>Martin Drury</strong> permanent; Exeter made <strong>Matt Taylor</strong> permanent after Gary Caldwell left for Wigan (2nd spell); Stockport turned to <strong>Jimmy McNulty</strong>; Lincoln City are running with internal duo Chris Cohen &amp; Tom Shaw after losing Skubala to Bristol City; and Oxford appointed <strong>Aaron Ramsey</strong> — his first permanent job, barely two months after retiring as a player — after Matt Bloomfield's exit.</p>
-  </div>
-
-  <div class="story red" data-clubs="Luton Town, Hull City">
-    <h3>💼 Luton close in on Kasey Palmer as Wilshere says he's "close with one, close with two"</h3>
-    <p>Jack Wilshere enters his first full season after last year's Vertu Trophy win but a limp 10th-place league finish. Luton have reportedly agreed a deal with Hull for <strong>Kasey Palmer</strong> (advanced, not yet officially announced), with George Johnstone already in on a free from Bolton. They're also two players over the League One squad limit, with Christ Makosso reportedly close to a move to Auxerre.</p>
-  </div>
-
-  <div class="on-air">
-    <div class="on-air-lbl">On Air</div>
-    <ul>
-      <li>Sheffield Wednesday arrive with a new owner, a new crest and a point to prove — favourites for an instant return?</li>
-      <li>Is Leicester the biggest club ever to play in this division — title, play-offs, or full Sunderland-2018 chaos?</li>
-      <li>Aaron Ramsey at Oxford — genuine appointment or box-office gamble two months after retiring as a player?</li>
-      <li>Luton closing in on Kasey Palmer — with trophy pedigree and Championship-level backing, is anything short of automatic promotion a failure for Wilshere?</li>
-      <li>Pick your fixture of the season: Wednesday vs Barnsley, Bradford vs Huddersfield, or Leicester's trip to Notts County?</li>
-    </ul>
-  </div>
+  <div class="sub-hdr">Headlines</div>
+  <!--HEADLINES:league1-->
 </div>
 
 <div class="div-section">
@@ -2396,44 +2367,8 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
 </div>
 
 <div class="div-section">
-  <div class="sub-hdr red">Summer News <span class="sub-hdr-badge">Pre-Season</span></div>
-
-  <div class="story" data-clubs="Notts County, Salford City">
-    <h3><span class="bge" style="background:#1C1C1C">NTM</span>🏆 Notts County 3-0 Salford City — world's oldest club up to League One</h3>
-    <p>Wembley, Monday 25 May, att. 30,851. Alassana Jatta, Lucas Ness and Jodi Jones scored for Notts County, who beat Salford's co-owner David Beckham to a promotion party in front of him in the stands. Salford have since moved on: from 1 July they've reverted to a circular black-and-orange crest and orange home kit (77.1% of fans backed the change in a vote), and appointed <strong>Peter Cklamovski</strong> — formerly Ange Postecoglou's assistant, most recently Malaysia national team boss — as their new head coach.</p>
-    <div class="src"><a href="https://www.efl.com/news/2026/may/25/live--sky-bet-league-two-play-off-final-notts-county-v-salford-city/" target="_blank">EFL.com</a> <a href="https://www.footballleagueworld.co.uk/salford-city-confirm-big-change-after-stoke-city-middlesbrough-decisions" target="_blank">FLW</a></div>
-  </div>
-
-  <div class="story red" data-clubs="Newport County, Rochdale">
-    <h3>😬 Newport boss walks out on the eve of pre-season — and opens live on Sky vs Rochdale</h3>
-    <p>Christian Fuchs resigned as Newport County manager on 27 June — just seven months in, barely eight weeks after keeping the club up on the final day with a 2-1 win at Barrow. Chris Todd is in as interim while County hunt their fourth boss in a little over two years, with five weeks to build a squad before they open the season live on Sky at home to newly-promoted Rochdale (15 Aug).</p>
-  </div>
-
-  <div class="story red" data-clubs="Rotherham United, Salford City">
-    <h3>🔄 Alex Bruce takes on Rotherham; Salford turn to Malaysia's national coach</h3>
-    <p>Double-relegated Rotherham ended their long manager search on 29 June, appointing 41-year-old <strong>Alex Bruce</strong> — first senior job, son of Steve Bruce (who's already chirping in the press) — on a deal to 2028. Salford, still stinging from a 3-0 Wembley final battering, appointed <strong>Peter Cklamovski</strong> as head coach — hours after he left the Malaysia national team job — alongside their full crest/kit rebrand from 1 July.</p>
-  </div>
-
-  <div class="story" data-clubs="Shrewsbury Town, Port Vale">
-    <h3>⚖️ Shrewsbury's new signing comes with an FA legal row attached</h3>
-    <p>Shrewsbury signed 22-year-old ex-Newcastle midfielder <strong>Jay Turner-Cooke</strong> from Halifax on 4 July — their sixth summer signing — but there's a genuine contract dispute over whether Halifax triggered his option in time, reportedly now with the FA's legal team. Elsewhere, Port Vale continue shopping a division up: <strong>Kyle Dempsey</strong> in from Bolton, their fourth summer addition.</p>
-  </div>
-
-  <div class="story" data-clubs="Grimsby Town, Fleetwood Town">
-    <h3>👕 Kit news: Grimsby switch manufacturer, Fleetwood go retro</h3>
-    <p>Grimsby Town have signed a new multi-year kit deal with Italian brand Lotto, ending their relationship with Umbro. Fleetwood Town's new Puma home kit brings back a retro badge and darker red.</p>
-  </div>
-
-  <div class="on-air">
-    <div class="on-air-lbl">On Air</div>
-    <ul>
-      <li>Newport's manager quitting on the eve of pre-season, two months after saving them from relegation — what's actually going on there?</li>
-      <li>Alex Bruce at Rotherham — biggest budget in the division handed to a rookie whose surname is doing the heavy lifting. Inspired or reckless?</li>
-      <li>An international manager choosing Tuesday nights at Accrington — is Cklamovski the most Salford appointment ever?</li>
-      <li>Salford's full rebrand plus a Postecoglou-lineage head coach — genuine promotion push or just a fresh coat of paint?</li>
-      <li>Notts County — world's oldest professional club — now in League One. Where do they end up in 5 years?</li>
-    </ul>
-  </div>
+  <div class="sub-hdr">Headlines</div>
+  <!--HEADLINES:league2-->
 </div>
 
 <div class="div-section">
@@ -2476,111 +2411,14 @@ footer{text-align:center;color:#bbb;font-size:12px;padding:24px 0;border-top:2px
 </div>
 
 <div class="div-section">
-  <div class="story red">
-    <h3>📅 Fixtures out THIS Friday (10 July) — season starts 8 August</h3>
-    <p>National League, NL North and NL South fixtures all drop together this Friday. Opening day is Saturday 8 August, final day 24 April 2027, with promotion finals 8/9 May 2027.</p>
-  </div>
-  <div class="story red" data-clubs="Morecambe">
-    <h3>😢 Morecambe are a sixth-tier club — first time since 1995</h3>
-    <p>Third relegation in four years, sealed by a 5-1 loss at Woking in April, capping a chaotic season under new owners Panjab Warriors. 18 players released in May, and Derek Bentley's successor is ex-Halifax boss <strong>Adam Lakeland</strong> on a three-year deal. The chairman insists they'll stay full-time professional in National League North — from League One in 2022 to the sixth tier in four years.</p>
-  </div>
-  <div class="story" data-clubs="Southend United, Hartlepool United">
-    <h3>🏆 Southend and Hartlepool both fancied for the title</h3>
-    <p>FA Trophy holders Southend (beat Wealdstone 4-2 on pens at Wembley, 43,306 there) are properly underway under <strong>Kieron Dyer</strong>, appointed 8 June — he's signed Lewys Twamley, Anthony Hartigan and Darren Oldaker and given a great quote: fitness testing has disproven the idea that "athleticism and physical data goes down as you go down the leagues." Meanwhile Lee Clark has made <strong>ten summer signings</strong> at Hartlepool (Jordan Hugill, Chris Popov, Jack Nolan among them) after 13 players left — ex-striker Aaron McLean says they're "in the conversation" for the title.</p>
-  </div>
-  <div class="story" data-clubs="Hornchurch">
-    <h3>🎙️ Anton Ferdinand takes his first coaching role — at Hornchurch</h3>
-    <p>The former West Ham and QPR defender has joined newly-promoted Hornchurch as first-team coach, reuniting with old team-mate and manager Daryl McMahon.</p>
-    <div class="src"><a href="https://fanbanter.co.uk/anton-ferdinand-speaks-on-taking-first-coaching-role-with-national-league-new-boys/" target="_blank">Fan Banter</a></div>
-  </div>
-  <div class="story">
-    <h3>📣 "3UP" campaign still unresolved</h3>
-    <p>All 72 National League clubs back the campaign for three automatic EFL promotion spots instead of one, and it's picked up cross-party MP support and an FSA fan poll showing 9 in 10 in favour. The EFL has agreed to put it to its member clubs — but no vote date or result yet. Genuine live story to keep tracking into the season.</p>
-  </div>
-  <div class="on-air">
-    <div class="on-air-lbl">On Air</div>
-    <ul>
-      <li>Fixture release is Friday — what's the first game the boys want to see? (Barrow vs Harrogate, the ex-EFL derby?)</li>
-      <li>Morecambe from League One to NL North in four years — is staying full-time in the sixth tier brave or reckless?</li>
-      <li>Does a ten-signing rebuild ever actually work in this league? Clark's Hartlepool vs Dyer's Southend as pre-season favourites.</li>
-      <li>Should the National League get three automatic promotion spots like every other division in the pyramid?</li>
-      <li>Anton Ferdinand's first coaching job coming at Hornchurch, of all places — good starting point for a coaching career?</li>
-    </ul>
-  </div>
-</div>
-
-<div class="nat-sub-banner">
-  <div class="nat-sub-banner-title">National League North &amp; South</div>
-  <div class="nat-sub-banner-pill">Summer news</div>
-</div>
-
-<div class="div-section">
-  <div class="story" data-clubs="AFC Fylde, Kidderminster Harriers, Worthing, Hornchurch">
-    <h3>🏆 The four promoted sides settling in</h3>
-    <p><span class="bge" style="background:#6b7280">FYL</span><strong>AFC Fylde</strong> (NL North champions) have signed striker Cedric Main from Darlington, described as the first of "several marquee signings planned." <strong>Kidderminster Harriers</strong> (NL North play-off winners) retained key men Olly Tipton and academy graduate Samson, but lost Joe Foulkes to Grimsby Town and manager Adam Murray to Barrow (see above). <strong>Worthing</strong> (NL South champions) have made four signings including ex-Watford academy winger Dom Hutchinson. <strong>Hornchurch</strong> (NL South play-off winners) have signed midfielder Nathan Ferguson from Hartlepool, plus the Anton Ferdinand coaching appointment above.</p>
-  </div>
-  <div class="story" data-clubs="Alfreton Town, Curzon Ashton, Bath City, Chippenham, Enfield Town, Eastbourne Borough">
-    <h3>📉 Relegated sides regrouping</h3>
-    <p>Alfreton Town, Curzon Ashton (NL North) and Bath City, Chippenham, Enfield Town, Eastbourne Borough (NL South) all dropped out of their respective divisions at the end of last season and are now rebuilding a tier down.</p>
-  </div>
-  <div class="on-air">
-    <div class="on-air-lbl">On Air (if big enough)</div>
-    <ul>
-      <li>Four different clubs promoted into the National League this summer — who's best set up to survive?</li>
-    </ul>
-  </div>
+  <div class="sub-hdr">Headlines</div>
+  <!--HEADLINES:national-->
 </div>
 
 </div>
 
 <footer>The Pyramid &nbsp;·&nbsp; EFL Football Weekly &nbsp;·&nbsp; 7 July 2026</footer>
 
-<script>
-(function(){
-  var select = document.getElementById('clubFilter');
-  var note = document.getElementById('clubFilterNote');
-  var stories = Array.prototype.slice.call(document.querySelectorAll('.story[data-clubs]'));
-  var clubs = [];
-  stories.forEach(function(s){
-    s.getAttribute('data-clubs').split(',').forEach(function(c){
-      c = c.trim();
-      if (c && clubs.indexOf(c) === -1) clubs.push(c);
-    });
-  });
-  clubs.sort();
-  clubs.forEach(function(c){
-    var opt = document.createElement('option');
-    opt.value = c;
-    opt.textContent = c;
-    select.appendChild(opt);
-  });
-
-  var newsSections = Array.prototype.slice.call(document.querySelectorAll('.div-section')).filter(function(sec){
-    return sec.querySelector('.story') !== null;
-  });
-
-  function applyFilter(){
-    var val = select.value;
-    var visibleCount = 0;
-    stories.forEach(function(s){
-      var list = (s.getAttribute('data-clubs') || '').split(',').map(function(c){ return c.trim(); });
-      var show = !val || list.indexOf(val) !== -1;
-      s.style.display = show ? '' : 'none';
-      if (show) visibleCount++;
-    });
-    newsSections.forEach(function(sec){
-      if (!val) { sec.style.display = ''; return; }
-      var anyVisible = Array.prototype.slice.call(sec.querySelectorAll('.story')).some(function(s){
-        return s.style.display !== 'none';
-      });
-      sec.style.display = anyVisible ? '' : 'none';
-    });
-    note.textContent = val ? (visibleCount + ' stor' + (visibleCount === 1 ? 'y' : 'ies') + ' about ' + val) : '';
-  }
-
-  select.addEventListener('change', applyFilter);
-})();
-</script>
 
 </body>
 </html>`;
