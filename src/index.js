@@ -554,11 +554,13 @@ function loadPlans(){
   });
 }
 
+var DEFAULT_PLAN_CONTENT = '<div><div><b><font size="5">WELCOME TO THE PYRAMID!</font></b></div><div><font size="3">Your new one stop shop for all things about everything below the premier league</font></div><div><font size="3">New podcast out every Tuesday at 8am, Clips throughout the week</font></div><b><font size="5"><u><div><hr class="doc-divider"></div>CLIP 1</u></font></b></div><div><b><font size="3">Weekend Review</font></b></div><div><div><br></div><div><b><br></b></div><div><font size="5">Give me<b> DONKEY OF THE WEEK!</b></font></div><div><hr class="doc-divider"></div></div><div><div><font size="5"><b><u>CLIP 2</u></b></font></div><div><br></div><div><br></div><div><br></div><div><hr class="doc-divider"></div><div><b><font size="5"><u>CLIP 3</u></font></b></div><div><br></div><div><br></div><div><br></div><div><hr class="doc-divider"></div><div><b><u><font size="5">Prediction Game</font></u></b></div><div><font size="3">- Each week we will pick the biggest game from each league to predict. 1 point for the correct result, 3 for the correct score. Most points at the end of the season wins and loser does a forfeit picked by the comments.</font></div><div><div><font size="3"><b><br></b></font></div><div><font size="3"><b>Last weeks game:&nbsp;</b></font></div><div>Tom:&nbsp; Callum:</div></div><div><font size="3"><b><br></b></font></div><div><font size="3"><b>This weeks game:&nbsp;</b></font></div><div><font size="3">Tom: Callum:&nbsp;</font></div><div><font size="3">Scores:&nbsp;</font></div><div><hr class="doc-divider"></div><div><b><font size="5">Games For Shorts</font></b></div><div><br></div><div><br></div><div><hr class="doc-divider"></div><div><b><font size="5">Exclusive Clips:</font></b></div><div><font size="3"><br></font></div><div><br></div><div><hr class="doc-divider"></div><div><b><font size="5">&nbsp;AD READS:</font></b></div><div><br></div><div><br></div><div><hr class="doc-divider"></div><div><b>CTA:</b></div><div>Make sure to follow us on all social platforms and give us a 5 star rating on Spotify!</div></div>';
+
 function newPlan(){
   fetch('/api/plans', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'Untitled Show Plan', episode_date: '', content: '' })
+    body: JSON.stringify({ title: 'Untitled Show Plan', episode_date: '', content: DEFAULT_PLAN_CONTENT })
   }).then(function(r){ return r.json(); }).then(function(data){
     location.href = '/plan/' + data.id;
   });
