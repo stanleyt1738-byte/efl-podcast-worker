@@ -7,7 +7,7 @@ binding = "DB"
 database_name = "efl-clips"
 database_id = "3fe1e17c-be01-4408-a85c-c0cc18837c58"
 
-# Monday 07:00 UK time headline refresh (0 6 * * 1 = 06:00 UTC = 07:00 during BST).
-# Once UK clocks go back to GMT (late Oct 2026), bump to "0 7 * * 1" to stay at 07:00 local.
+# Monday headline/standings refresh switched off 2026-11-27 (site retired; docs moved to Google Docs).
+# To re-enable: crons = ["0 7 * * 1"]  (07:00 UK in GMT; use "0 6 * * 1" during BST).
 [triggers]
-crons = ["0 6 * * 1"]
+crons = []
